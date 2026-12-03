@@ -220,7 +220,7 @@ Deno.serve(async (req) => {
       // a 1ª variante é a que o produto-base já tem; as outras são criadas nele
       const pid = gid(b.base); const opcao = String(b.opcao || "Versão"); const vs = b.variantes || [];
       const p0: any = (await gql(`query($id: ID!) { product(id: $id) { title options { id name optionValues { id name } } media(first: 1) { nodes { id } }
-        variants(first: 10) { nodes { id sku inventoryPolicy inventoryItem { tracked } } } } }`, { id: pid })).product;
+        variants(first: 60) { nodes { id sku inventoryPolicy inventoryItem { tracked } } } } }`, { id: pid })).product;
       const v0 = p0.variants.nodes[0];
       if (v0.sku !== vs[0].sku) throw new Error(`a 1ª versão do produto-base é ${v0.sku}, não ${vs[0].sku}`);
       if (p0.options.length === 1 && p0.options[0].name === "Title") {
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
         if (t.productUpdate.userErrors.length) throw new Error("título: " + t.productUpdate.userErrors[0].message);
       }
       // fotos das versões
-      const todas: any = (await gql(`query($id: ID!) { product(id: $id) { variants(first: 20) { nodes { id sku } } } }`, { id: pid })).product.variants.nodes;
+      const todas: any = (await gql(`query($id: ID!) { product(id: $id) { variants(first: 60) { nodes { id sku } } } }`, { id: pid })).product.variants.nodes;
       const ligar: any[] = [];
       if (p0.media.nodes[0]) ligar.push({ variantId: v0.id, mediaIds: [p0.media.nodes[0].id] });
       for (const v of vs.slice(1)) {
@@ -298,7 +298,7 @@ Deno.serve(async (req) => {
             const ro: any = await gql(`mutation($id: ID!, $m: [MoveInput!]!) { productReorderMedia(id: $id, moves: $m) { mediaUserErrors { message } } }`, { id: pid, m: [{ id: it.nova, newPosition: "0" }] });
             if (ro.productReorderMedia.mediaUserErrors.length) throw new Error(ro.productReorderMedia.mediaUserErrors[0].message);
             if (it.antiga) {
-              const vs: any = (await gql(`query($id: ID!) { product(id: $id) { variants(first: 20) { nodes { id media(first: 1) { nodes { id } } } } } }`, { id: pid })).product.variants.nodes.filter((v: any) => v.media.nodes[0]?.id === it.antiga);
+              const vs: any = (await gql(`query($id: ID!) { product(id: $id) { variants(first: 60) { nodes { id media(first: 1) { nodes { id } } } } } }`, { id: pid })).product.variants.nodes.filter((v: any) => v.media.nodes[0]?.id === it.antiga);
               if (vs.length) {
                 await gql(`mutation($p: ID!, $vm: [ProductVariantDetachMediaInput!]!) { productVariantDetachMedia(productId: $p, variantMedia: $vm) { userErrors { message } } }`, { p: pid, vm: vs.map((v: any) => ({ variantId: v.id, mediaIds: [it.antiga] })) });
                 await gql(`mutation($p: ID!, $vm: [ProductVariantAppendMediaInput!]!) { productVariantAppendMedia(productId: $p, variantMedia: $vm) { userErrors { message } } }`, { p: pid, vm: vs.map((v: any) => ({ variantId: v.id, mediaIds: [it.nova] })) });
@@ -335,7 +335,7 @@ Deno.serve(async (req) => {
       for (const id of (b.ids || []).slice(0, 40)) {
         try {
           const d: any = await gql(`query($id: ID!) { product(id: $id) { title status mediaCount { count } options { name values } resourcePublicationsV2(first: 10) { nodes { isPublished } }
-            variants(first: 10) { nodes { sku title price media(first: 1) { nodes { id } } metafield(namespace: "custom", key: "dimensoes_cm") { value }
+            variants(first: 60) { nodes { sku title price media(first: 1) { nodes { id } } metafield(namespace: "custom", key: "dimensoes_cm") { value }
               inventoryItem { harmonizedSystemCode countryCodeOfOrigin measurement { weight { value } } } } } } }`, { id: gid(id) });
           const p = d.product;
           out.push({ id, titulo: p.title, status: p.status, fotos: p.mediaCount?.count, canais: p.resourcePublicationsV2.nodes.filter((x: any) => x.isPublished).length, opcoes: p.options,
