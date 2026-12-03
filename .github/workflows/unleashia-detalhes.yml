@@ -1,0 +1,26 @@
+name: unleashia-detalhes
+# Baixa galeria e detalhe (com OCR) da loja oficial Unleashia para escrever as fichas. Resultado no ramo imagens-tmp, pasta unleashia/.
+on:
+  workflow_dispatch:
+    inputs:
+      nos:
+        description: "product_no separados por vírgula"
+        required: true
+permissions:
+  contents: write
+jobs:
+  baixar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-kor >/dev/null && pip install -q pillow
+      - run: python3 tools/marcas/unleashia/baixar_detalhes.py "${{ inputs.nos }}"
+      - name: Guardar no ramo imagens-tmp
+        env:
+          TK: ${{ github.token }}
+        run: |
+          git clone -q --depth 1 -b imagens-tmp "https://x-access-token:$TK@github.com/${{ github.repository }}.git" tmp || { mkdir tmp; cd tmp; git init -q -b imagens-tmp; cd ..; }
+          rm -rf tmp/unleashia && cp -r out/unleashia tmp/ && cd tmp
+          git config user.name omg-bot; git config user.email bot@ohmygirl.com.br
+          git add unleashia && git commit -qm "unleashia detalhes" && git push -f "https://x-access-token:$TK@github.com/${{ github.repository }}.git" imagens-tmp
