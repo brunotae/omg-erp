@@ -250,12 +250,16 @@ Deno.serve(async (req) => {
         if (t.productUpdate.userErrors.length) throw new Error("título: " + t.productUpdate.userErrors[0].message);
       }
       // fotos das versões
-      const todas: any = (await gql(`query($id: ID!) { product(id: $id) { variants(first: 60) { nodes { id sku } } } }`, { id: pid })).product.variants.nodes;
+      const pv: any = (await gql(`query($id: ID!) { product(id: $id) { media(first: 100) { nodes { id alt } } variants(first: 60) { nodes { id sku media(first: 1) { nodes { id } } } } } }`, { id: pid })).product;
+      const todas: any = pv.variants.nodes;
       const ligar: any[] = [];
-      if (p0.media.nodes[0]) ligar.push({ variantId: v0.id, mediaIds: [p0.media.nodes[0].id] });
+      // só liga versão que ainda não tem foto (religar dá erro "already has attached media"); foto já enviada (mesmo alt) é reaproveitada
+      if (p0.media.nodes[0] && !todas.find((x: any) => x.id === v0.id)?.media.nodes.length) ligar.push({ variantId: v0.id, mediaIds: [p0.media.nodes[0].id] });
       for (const v of vs.slice(1)) {
         if (!v.foto) continue;
-        const vid = todas.find((x: any) => x.sku === v.sku)?.id; if (!vid) continue;
+        const tv = todas.find((x: any) => x.sku === v.sku); const vid = tv?.id; if (!vid || tv.media.nodes.length) continue;
+        const ja = pv.media.nodes.find((m: any) => m.alt === `${p0.title} - ${v.nome}`);
+        if (ja) { ligar.push({ variantId: vid, mediaIds: [ja.id] }); continue; }
         const a: any = await gql(`mutation($id: ID!, $m: [CreateMediaInput!]!) { productCreateMedia(productId: $id, media: $m) { media { id } mediaUserErrors { message } } }`,
           { id: pid, m: [{ originalSource: String(v.foto), alt: `${p0.title} - ${v.nome}`, mediaContentType: "IMAGE" }] });
         const mid = a.productCreateMedia.media[0]?.id; if (!mid) continue;
