@@ -924,6 +924,60 @@ async function principal(req: Request): Promise<Response> {
       return resp(200, { ok: true, resultados });
     }
 
+    if (b.acao === "shipsmart_dim") {
+      // Dados que o app da Ship Smart lê do Shopify para importar o produto: SKU, peso, HS (nativos) e
+      // metacampos de PRODUTO custom.height / custom.width / custom.depth (decimal, cm).
+      // b.modo: "definir" → cria as 3 definições · "ler" → b.ids (produto numérico) mostra o que existe
+      //         "preencher" → b.itens: [{ id (produto), h, w, d, variantes?: [{ id, hs?, peso_g? }] }] até 25
+      const modo = String(b.modo || "ler");
+      if (modo === "definir") {
+        const out: any[] = [];
+        for (const [key, name] of [["height", "height"], ["width", "width"], ["depth", "depth"]]) {
+          const d: any = await gql(`mutation($def: MetafieldDefinitionInput!) { metafieldDefinitionCreate(definition: $def) { createdDefinition { id key } userErrors { field message code } } }`,
+            { def: { name, namespace: "custom", key, type: "number_decimal", ownerType: "PRODUCT", pin: true } });
+          out.push({ key, ok: !!d.metafieldDefinitionCreate.createdDefinition, erros: d.metafieldDefinitionCreate.userErrors });
+        }
+        return resp(200, { ok: true, definicoes: out });
+      }
+      if (modo === "ler") {
+        const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 20).map((x: any) => "gid://shopify/Product/" + String(x).replace(/\D/g, ""));
+        const d: any = await gql(`query($ids: [ID!]!) { nodes(ids: $ids) { ... on Product { id title
+            h: metafield(namespace: "custom", key: "height") { value } w: metafield(namespace: "custom", key: "width") { value } dd: metafield(namespace: "custom", key: "depth") { value }
+            variants(first: 50) { nodes { id sku inventoryItem { harmonizedSystemCode countryCodeOfOrigin measurement { weight { value unit } } } } } } } }`, { ids });
+        return resp(200, { ok: true, produtos: (d.nodes || []).filter(Boolean).map((p: any) => ({ id: p.id, titulo: p.title, height: p.h?.value, width: p.w?.value, depth: p.dd?.value,
+          variantes: p.variants.nodes.map((v: any) => ({ id: v.id, sku: v.sku, hs: v.inventoryItem?.harmonizedSystemCode, origem: v.inventoryItem?.countryCodeOfOrigin, peso: v.inventoryItem?.measurement?.weight })) })) });
+      }
+      if (modo === "preencher") {
+        const itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 25);
+        const res: any[] = [];
+        const mfs: any[] = [];
+        for (const it of itens) {
+          const pid = "gid://shopify/Product/" + String(it.id).replace(/\D/g, "");
+          for (const [k, v] of [["height", it.h], ["width", it.w], ["depth", it.d]]) {
+            const n = Number(v); if (n > 0) mfs.push({ ownerId: pid, namespace: "custom", key: k, type: "number_decimal", value: String(Math.round(n * 100) / 100) });
+          }
+        }
+        for (let i = 0; i < mfs.length; i += 25) {
+          const d: any = await gql(`mutation($m: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $m) { metafields { id } userErrors { field message } } }`, { m: mfs.slice(i, i + 25) });
+          res.push({ metacampos: d.metafieldsSet.metafields?.length || 0, erros: d.metafieldsSet.userErrors });
+        }
+        for (const it of itens) {
+          const vs = (Array.isArray(it.variantes) ? it.variantes : []).map((v: any) => {
+            const ii: any = { countryCodeOfOrigin: "KR" };
+            const hs = String(v.hs || "").replace(/\D/g, "").slice(0, 6); if (hs.length === 6) ii.harmonizedSystemCode = hs;
+            if (Number(v.peso_g) > 0) ii.measurement = { weight: { value: Number(v.peso_g), unit: "GRAMS" } };
+            return { id: "gid://shopify/ProductVariant/" + String(v.id).replace(/\D/g, ""), inventoryItem: ii };
+          });
+          if (!vs.length) continue;
+          const d: any = await gql(`mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { productVariants { id } userErrors { field message } } }`,
+            { p: "gid://shopify/Product/" + String(it.id).replace(/\D/g, ""), v: vs });
+          res.push({ produto: it.id, variantes: d.productVariantsBulkUpdate.productVariants?.length || 0, erros: d.productVariantsBulkUpdate.userErrors });
+        }
+        return resp(200, { ok: true, res });
+      }
+      return resp(400, { erro: "modo inválido" });
+    }
+
     if (b.acao === "transportadoras") {
       // Lista os serviços de frete calculado (carrier services) instalados na loja: nome e endereço de quem responde.
       const d: any = await gql(`{ carrierServices(first: 20) { nodes { id name formattedName active callbackUrl supportsServiceDiscovery } } }`);
