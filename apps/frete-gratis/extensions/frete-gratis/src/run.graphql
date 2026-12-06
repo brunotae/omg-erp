@@ -1,0 +1,20 @@
+query CartDeliveryOptionsDiscountsGenerateRunInput {
+  cart {
+    teste: attribute(key: "_omg_teste_frete") { value }
+    buyerIdentity {
+      customer { hasTags(tags: ["teste-frete"]) { hasTag tag } }
+    }
+    lines {
+      quantity
+      cost { amountPerQuantity { amount } }
+    }
+    deliveryGroups {
+      id
+      deliveryOptions { handle title code description cost { amount } }
+    }
+  }
+  discount {
+    discountClasses
+    metafield(namespace: "$app", key: "config") { jsonValue }
+  }
+}

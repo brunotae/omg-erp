@@ -1,0 +1,19 @@
+# App só para o frete grátis da OMG (função de desconto no frete). Separado do app do ERP de propósito:
+# publicar este app não mexe nas permissões nem nos avisos do ERP.
+# O client_id é trocado pelo segredo FRETE_CLIENT_ID no workflow (publicar-frete-gratis.yml).
+client_id = "__FRETE_CLIENT_ID__"
+name = "OMG Frete Gratis"
+application_url = "https://erp.ohmygirl.com.br"
+embedded = false
+
+[access_scopes]
+scopes = "read_discounts,write_discounts"
+
+[auth]
+redirect_urls = ["https://erp.ohmygirl.com.br"]
+
+[webhooks]
+api_version = "2025-07"
+
+[build]
+include_config_on_deploy = true

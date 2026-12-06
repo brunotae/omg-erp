@@ -1,0 +1,46 @@
+name: Frete grátis OMG (função no Shopify)
+# Publica o app "OMG Frete Gratis" (função de desconto no frete) e liga/desliga o desconto.
+# Segredos: SHOPIFY_APP_AUTOMATION_TOKEN (Dev Dashboard → app → Settings), FRETE_CLIENT_ID, FRETE_CLIENT_SECRET.
+on:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: "Publicar a função (true na primeira vez ou quando o código mudar)"
+        type: boolean
+        default: true
+      modo:
+        description: "teste = só carrinhos de teste · todos = todo mundo · desligado"
+        type: choice
+        options: [teste, todos, desligado]
+        default: teste
+jobs:
+  frete:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frete-gratis
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Testar a regra
+        working-directory: .
+        run: node test/frete-gratis.test.mjs
+      - name: Publicar a função
+        if: ${{ inputs.publicar }}
+        env:
+          SHOPIFY_APP_AUTOMATION_TOKEN: ${{ secrets.SHOPIFY_APP_AUTOMATION_TOKEN }}
+          FRETE_CLIENT_ID: ${{ secrets.FRETE_CLIENT_ID }}
+          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
+        run: |
+          sed -i "s/__FRETE_CLIENT_ID__/${FRETE_CLIENT_ID}/" shopify.app.toml
+          npm install
+          npm install -g @shopify/cli@latest
+          shopify app deploy --allow-updates --source-control-url "$COMMIT_URL"
+      - name: Ligar/ajustar o desconto
+        env:
+          FRETE_CLIENT_ID: ${{ secrets.FRETE_CLIENT_ID }}
+          FRETE_CLIENT_SECRET: ${{ secrets.FRETE_CLIENT_SECRET }}
+          SHOPIFY_SHOP: rrgra2-t7.myshopify.com
+        run: node configurar.mjs "${{ inputs.modo }}"

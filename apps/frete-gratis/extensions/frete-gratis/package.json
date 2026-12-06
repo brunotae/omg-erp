@@ -1,0 +1,10 @@
+{
+  "name": "frete-gratis",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "main": "dist/function.js",
+  "dependencies": {
+    "@shopify/shopify_function": "^2.0.0"
+  }
+}

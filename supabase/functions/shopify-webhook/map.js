@@ -104,6 +104,9 @@ export function pedidoParaVenda(o) {
     ? money(o.total_shipping_price_set)
     : (o.shipping_lines || []).reduce((s, l) => s + num(l.price), 0);
   const imp = impostos(o);
+  // desconto no frete (Frete grátis OMG acima de R$ 200): não é desconto de produto, não entra em "desconto"
+  const descFrete = (o.shipping_lines || []).reduce((t, l) =>
+    t + (l.discount_allocations || []).reduce((u, d) => u + num(d.amount_set?.shop_money?.amount ?? d.amount), 0), 0);
   const dia = dataSP(o.processed_at || o.created_at);
   const obs = [
     "Importado do Shopify " + (o.name || ""),
@@ -121,7 +124,7 @@ export function pedidoParaVenda(o) {
     uf: ad.province_code || "",
     cupom: (o.discount_codes || []).map((d) => d.code).join(", "),
     itens: itens(o),
-    desconto: round2(money(o.total_discounts_set, o.total_discounts)),
+    desconto: round2(Math.max(0, money(o.total_discounts_set, o.total_discounts) - descFrete)),
     frete: round2(frete),
     ii: imp.ii,
     icms: imp.icms,
@@ -137,6 +140,7 @@ export function pedidoParaVenda(o) {
       tax_lines: o.tax_lines || [],
       total_duties: o.total_duties_set || null,
       shipping_lines: (o.shipping_lines || []).map((l) => ({ title: l.title, price: l.price })),
+      desconto_frete: round2(descFrete),
       note_attributes: o.note_attributes || [],
       // origem da visita (links rastreáveis de afiliadas): landing_site traz os parâmetros utm_*
       landing_site: o.landing_site || null,
